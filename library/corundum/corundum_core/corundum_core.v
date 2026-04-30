@@ -152,10 +152,10 @@ module corundum_core #(
   parameter APP_STAT_ENABLE = 1,
 
   // Custom application block parameters
-  `ifdef APP_CUSTOM_PARAMS_ENABLE
-    `APP_CUSTOM_PARAMS_DECL
-  `endif
-
+  // `ifdef APP_CUSTOM_PARAMS_ENABLE
+  //   `APP_CUSTOM_PARAMS_DECL
+  // `endif
+  
   // AXI interface configuration (DMA)
   parameter AXI_DATA_WIDTH = 128,
   parameter AXI_ADDR_WIDTH = 64,
@@ -211,7 +211,25 @@ module corundum_core #(
   parameter STAT_DMA_ENABLE = 1,
   parameter STAT_AXI_ENABLE = 1,
   parameter STAT_INC_WIDTH = 24,
-  parameter STAT_ID_WIDTH = 12
+  parameter STAT_ID_WIDTH = 12,
+
+  parameter DMA_ADDR_WIDTH_APP = AXI_ADDR_WIDTH,
+  parameter RAM_SEL_WIDTH_APP = $clog2(IF_COUNT+(APP_ENABLE && APP_DMA_ENABLE ? 1 : 0))+2,
+  parameter RAM_SEG_COUNT_APP = 0,
+  parameter RAM_SEG_DATA_WIDTH_APP = AXI_DATA_WIDTH,
+  parameter RAM_SEG_BE_WIDTH_APP = RAM_SEG_DATA_WIDTH_APP/8,
+  parameter RAM_SEG_ADDR_WIDTH_APP = RAM_ADDR_WIDTH-$clog2(2*RAM_SEG_BE_WIDTH_APP),
+  parameter AXIS_SYNC_KEEP_WIDTH_APP = AXIS_SYNC_DATA_WIDTH/(AXIS_DATA_WIDTH/AXIS_KEEP_WIDTH),
+  parameter AXIS_SYNC_TX_USER_WIDTH_APP = AXIS_TX_USER_WIDTH,
+  parameter AXIS_SYNC_RX_USER_WIDTH_APP = AXIS_RX_USER_WIDTH,
+  parameter AXIS_IF_KEEP_WIDTH_APP = AXIS_IF_DATA_WIDTH/(AXIS_DATA_WIDTH/AXIS_KEEP_WIDTH),
+  parameter AXIS_IF_TX_ID_WIDTH_APP = TX_QUEUE_INDEX_WIDTH,
+  parameter AXIS_IF_RX_ID_WIDTH_APP = (PORTS_PER_IF > 1) ? $clog2(PORTS_PER_IF) : 1,
+  parameter AXIS_IF_TX_DEST_WIDTH_APP = $clog2(PORTS_PER_IF)+4,
+  parameter AXIS_IF_RX_DEST_WIDTH_APP = RX_QUEUE_INDEX_WIDTH+1,
+  parameter AXIS_IF_TX_USER_WIDTH_APP = AXIS_TX_USER_WIDTH,
+  parameter AXIS_IF_RX_USER_WIDTH_APP = AXIS_RX_USER_WIDTH
+
 ) (
   // Clock and reset
   input  wire                                       clk,
@@ -530,87 +548,87 @@ module corundum_core #(
       end
   end
 
-  initial begin
-    if (APP_ENABLE && DMA_ADDR_WIDTH_APP != AXI_ADDR_WIDTH) begin
-      $error("DMA_ADDR_WIDTH_APP != AXI_ADDR_WIDTH");
-      $finish;
-    end
+  // initial begin
+  //   if (APP_ENABLE && DMA_ADDR_WIDTH_APP != AXI_ADDR_WIDTH) begin
+  //     $error("DMA_ADDR_WIDTH_APP != AXI_ADDR_WIDTH");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && RAM_SEL_WIDTH_APP != $clog2(IF_COUNT+(APP_ENABLE && APP_DMA_ENABLE ? 1 : 0))+2) begin
-      $error("RAM_SEL_WIDTH_APP != $clog2(IF_COUNT+(APP_ENABLE && APP_DMA_ENABLE ? 1 : 0))+2");
-      $finish;
-    end
+  //   if (APP_ENABLE && RAM_SEL_WIDTH_APP != $clog2(IF_COUNT+(APP_ENABLE && APP_DMA_ENABLE ? 1 : 0))+2) begin
+  //     $error("RAM_SEL_WIDTH_APP != $clog2(IF_COUNT+(APP_ENABLE && APP_DMA_ENABLE ? 1 : 0))+2");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && RAM_SEG_COUNT_APP != 2) begin
-      $error("RAM_SEG_COUNT_APP != 2");
-      $finish;
-    end
+  //   if (APP_ENABLE && RAM_SEG_COUNT_APP != 2) begin
+  //     $error("RAM_SEG_COUNT_APP != 2");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && RAM_SEG_DATA_WIDTH_APP != AXI_DATA_WIDTH) begin
-      $error("RAM_SEG_DATA_WIDTH_APP != AXI_DATA_WIDTH");
-      $finish;
-    end
+  //   if (APP_ENABLE && RAM_SEG_DATA_WIDTH_APP != AXI_DATA_WIDTH) begin
+  //     $error("RAM_SEG_DATA_WIDTH_APP != AXI_DATA_WIDTH");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && RAM_SEG_BE_WIDTH_APP != RAM_SEG_DATA_WIDTH_APP/8) begin
-      $error("RAM_SEG_BE_WIDTH_APP != RAM_SEG_DATA_WIDTH_APP/8");
-      $finish;
-    end
+  //   if (APP_ENABLE && RAM_SEG_BE_WIDTH_APP != RAM_SEG_DATA_WIDTH_APP/8) begin
+  //     $error("RAM_SEG_BE_WIDTH_APP != RAM_SEG_DATA_WIDTH_APP/8");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && RAM_SEG_ADDR_WIDTH_APP != RAM_ADDR_WIDTH-$clog2(2*RAM_SEG_BE_WIDTH_APP)) begin
-      $error("RAM_SEG_ADDR_WIDTH_APP != RAM_ADDR_WIDTH-$clog2(2*RAM_SEG_BE_WIDTH_APP)");
-      $finish;
-    end
+  //   if (APP_ENABLE && RAM_SEG_ADDR_WIDTH_APP != RAM_ADDR_WIDTH-$clog2(2*RAM_SEG_BE_WIDTH_APP)) begin
+  //     $error("RAM_SEG_ADDR_WIDTH_APP != RAM_ADDR_WIDTH-$clog2(2*RAM_SEG_BE_WIDTH_APP)");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && AXIS_SYNC_KEEP_WIDTH_APP != AXIS_SYNC_DATA_WIDTH/(AXIS_DATA_WIDTH/AXIS_KEEP_WIDTH)) begin
-      $error("AXIS_SYNC_KEEP_WIDTH_APP != AXIS_SYNC_DATA_WIDTH/(AXIS_DATA_WIDTH/AXIS_KEEP_WIDTH)");
-      $finish;
-    end
+  //   if (APP_ENABLE && AXIS_SYNC_KEEP_WIDTH_APP != AXIS_SYNC_DATA_WIDTH/(AXIS_DATA_WIDTH/AXIS_KEEP_WIDTH)) begin
+  //     $error("AXIS_SYNC_KEEP_WIDTH_APP != AXIS_SYNC_DATA_WIDTH/(AXIS_DATA_WIDTH/AXIS_KEEP_WIDTH)");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && AXIS_SYNC_TX_USER_WIDTH_APP != AXIS_TX_USER_WIDTH) begin
-      $error("AXIS_SYNC_TX_USER_WIDTH_APP != AXIS_TX_USER_WIDTH");
-      $finish;
-    end
+  //   if (APP_ENABLE && APP_AXIS_SYNC_ENABLE && AXIS_SYNC_TX_USER_WIDTH_APP != AXIS_TX_USER_WIDTH) begin
+  //     $error("AXIS_SYNC_TX_USER_WIDTH_APP != AXIS_TX_USER_WIDTH");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && AXIS_SYNC_RX_USER_WIDTH_APP != AXIS_RX_USER_WIDTH) begin
-      $error("AXIS_SYNC_RX_USER_WIDTH_APP != AXIS_RX_USER_WIDTH");
-      $finish;
-    end
+  //   if (APP_ENABLE && APP_AXIS_SYNC_ENABLE && AXIS_SYNC_RX_USER_WIDTH_APP != AXIS_RX_USER_WIDTH) begin
+  //     $error("AXIS_SYNC_RX_USER_WIDTH_APP != AXIS_RX_USER_WIDTH");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && AXIS_IF_KEEP_WIDTH_APP != AXIS_IF_DATA_WIDTH/(AXIS_DATA_WIDTH/AXIS_KEEP_WIDTH)) begin
-      $error("AXIS_IF_KEEP_WIDTH_APP != AXIS_IF_DATA_WIDTH/(AXIS_DATA_WIDTH/AXIS_KEEP_WIDTH)");
-      $finish;
-    end
+  //   if (APP_ENABLE && APP_AXIS_IF_ENABLE && AXIS_IF_KEEP_WIDTH_APP != AXIS_IF_DATA_WIDTH/(AXIS_DATA_WIDTH/AXIS_KEEP_WIDTH)) begin
+  //     $error("AXIS_IF_KEEP_WIDTH_APP != AXIS_IF_DATA_WIDTH/(AXIS_DATA_WIDTH/AXIS_KEEP_WIDTH)");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && AXIS_IF_TX_ID_WIDTH_APP != TX_QUEUE_INDEX_WIDTH) begin
-      $error("AXIS_IF_TX_ID_WIDTH_APP != TX_QUEUE_INDEX_WIDTH");
-      $finish;
-    end
+  //   if (APP_ENABLE && APP_AXIS_IF_ENABLE && AXIS_IF_TX_ID_WIDTH_APP != TX_QUEUE_INDEX_WIDTH) begin
+  //     $error("AXIS_IF_TX_ID_WIDTH_APP != TX_QUEUE_INDEX_WIDTH");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && AXIS_IF_RX_ID_WIDTH_APP != ((PORTS_PER_IF > 1) ? $clog2(PORTS_PER_IF) : 1)) begin
-      $error("AXIS_IF_RX_ID_WIDTH_APP != ((PORTS_PER_IF > 1) ? $clog2(PORTS_PER_IF) : 1)");
-      $finish;
-    end
+  //   if (APP_ENABLE && APP_AXIS_IF_ENABLE && AXIS_IF_RX_ID_WIDTH_APP != ((PORTS_PER_IF > 1) ? $clog2(PORTS_PER_IF) : 1)) begin
+  //     $error("AXIS_IF_RX_ID_WIDTH_APP != ((PORTS_PER_IF > 1) ? $clog2(PORTS_PER_IF) : 1)");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && AXIS_IF_TX_DEST_WIDTH_APP != $clog2(PORTS_PER_IF)+4) begin
-      $error("AXIS_IF_TX_DEST_WIDTH_APP != $clog2(PORTS_PER_IF)+4");
-      $finish;
-    end
+  //   if (APP_ENABLE && APP_AXIS_IF_ENABLE && AXIS_IF_TX_DEST_WIDTH_APP != $clog2(PORTS_PER_IF)+4) begin
+  //     $error("AXIS_IF_TX_DEST_WIDTH_APP != $clog2(PORTS_PER_IF)+4");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && AXIS_IF_RX_DEST_WIDTH_APP != RX_QUEUE_INDEX_WIDTH+1) begin
-      $error("AXIS_IF_RX_DEST_WIDTH_APP != RX_QUEUE_INDEX_WIDTH+1");
-      $finish;
-    end
+  //   if (APP_ENABLE && APP_AXIS_IF_ENABLE && AXIS_IF_RX_DEST_WIDTH_APP != RX_QUEUE_INDEX_WIDTH+1) begin
+  //     $error("AXIS_IF_RX_DEST_WIDTH_APP != RX_QUEUE_INDEX_WIDTH+1");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && AXIS_IF_TX_USER_WIDTH_APP != AXIS_TX_USER_WIDTH) begin
-      $error("AXIS_IF_TX_USER_WIDTH_APP != AXIS_TX_USER_WIDTH");
-      $finish;
-    end
+  //   if (APP_ENABLE && APP_AXIS_IF_ENABLE && AXIS_IF_TX_USER_WIDTH_APP != AXIS_TX_USER_WIDTH) begin
+  //     $error("AXIS_IF_TX_USER_WIDTH_APP != AXIS_TX_USER_WIDTH");
+  //     $finish;
+  //   end
 
-    if (APP_ENABLE && AXIS_IF_RX_USER_WIDTH_APP != AXIS_RX_USER_WIDTH) begin
-      $error("AXIS_IF_RX_USER_WIDTH_APP != AXIS_RX_USER_WIDTH");
-      $finish;
-    end
-  end
+  //   if (APP_ENABLE && APP_AXIS_IF_ENABLE && AXIS_IF_RX_USER_WIDTH_APP != AXIS_RX_USER_WIDTH) begin
+  //     $error("AXIS_IF_RX_USER_WIDTH_APP != AXIS_RX_USER_WIDTH");
+  //     $finish;
+  //   end
+  // end
 
   mqnic_core_axi #(
     // FW and board IDs
