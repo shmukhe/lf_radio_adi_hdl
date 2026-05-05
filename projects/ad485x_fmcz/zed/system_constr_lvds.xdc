@@ -23,5 +23,11 @@ set_property -dict {PACKAGE_PIN D21 IOSTANDARD LVDS_25 DIFF_TERM TRUE}          
 set_property -dict {PACKAGE_PIN B19 IOSTANDARD LVDS_25 DIFF_TERM TRUE}            [get_ports scko_p]       ; ##  D20  FMC_LPC_LA17_CC_P     # scko+
 set_property -dict {PACKAGE_PIN B20 IOSTANDARD LVDS_25 DIFF_TERM TRUE}            [get_ports scko_n]       ; ##  D21  FMC_LPC_LA17_CC_N     # scko-
 
+# GPS signals — bank 34, LVCMOS25; asynchronous to all FPGA clocks
+set_property -dict {PACKAGE_PIN M20 IOSTANDARD LVCMOS25} [get_ports gps_1pps]         ; ## LA03_P
+set_property -dict {PACKAGE_PIN M19 IOSTANDARD LVCMOS25} [get_ports gps_phase_locked] ; ## LA03_N
+set_false_path -from [get_ports gps_1pps]
+set_false_path -from [get_ports gps_phase_locked]
+
 create_clock -period 2.5 -name scko [get_ports scko_p]
 set_false_path -from [get_clocks scko] -to [get_clocks -of_objects [get_pins i_system_wrapper/system_i/adc_clkgen/inst/i_mmcm_drp/i_mmcm/CLKOUT0]]

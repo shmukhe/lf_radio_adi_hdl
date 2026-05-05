@@ -91,6 +91,9 @@ module system_top (
   output                  pd,
   output                  lvds_cmos_n,
 
+  input                   gps_1pps,
+  input                   gps_phase_locked,
+
   input                   csd0, //spiad_sdo
   output  reg             csck, //spiad_sck
   output  reg             csdio,//spiad_sdi
@@ -230,6 +233,8 @@ module system_top (
     .adc_lane_3 (sdo[3]),
     .busy (busy),
     .cnv (cnv),
-    .lvds_cmos_n (lvds_cmos_n));
+    .lvds_cmos_n (lvds_cmos_n),
+    .gps_1pps (gps_1pps),
+    .gps_phase_locked (gps_phase_locked));
 
 endmodule

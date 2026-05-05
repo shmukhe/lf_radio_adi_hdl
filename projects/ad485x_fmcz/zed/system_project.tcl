@@ -51,6 +51,7 @@ if {$LVDS_CMOS_N == "0"} {
 adi_project_files {} [list \
   "$ad_hdl_dir/projects/common/zed/zed_system_constr.xdc" \
   "$ad_hdl_dir/library/common/ad_iobuf.v" \
+  "hdl/gps_sync.v" \
 ]
 
 adi_project_run ad485x_fmcz_zed

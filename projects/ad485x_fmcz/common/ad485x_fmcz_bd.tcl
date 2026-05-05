@@ -52,6 +52,9 @@ create_bd_port -dir O lvds_cmos_n
 
 create_bd_port -dir O system_cpu_clk
 
+create_bd_port -dir I gps_1pps
+create_bd_port -dir I gps_phase_locked
+
 # adc clock generator
 
 ad_ip_instance axi_clkgen adc_clkgen
@@ -80,7 +83,6 @@ if {$LVDS_CMOS_N == "0"} {
 
 ad_ip_instance proc_sys_reset adc_rstgen
 ad_ip_parameter adc_rstgen CONFIG.C_EXT_RST_WIDTH 1
-ad_connect  adc_rstgen/ext_reset_in sys_cpu_resetn
 ad_connect  adc_rstgen/slowest_sync_clk adc_clk
 ad_connect  adc_resetn adc_rstgen/peripheral_aresetn
 ad_connect  adc_reset adc_rstgen/peripheral_reset
@@ -107,7 +109,6 @@ ad_ip_parameter axi_pwm_gen CONFIG.N_PWMS 1
 ad_ip_parameter axi_pwm_gen CONFIG.PULSE_0_WIDTH 1
 ad_ip_parameter axi_pwm_gen CONFIG.PULSE_0_PERIOD 8
 
-ad_connect cnv              axi_pwm_gen/pwm_0
 ad_connect adc_clk          axi_pwm_gen/ext_clk
 ad_connect sys_cpu_resetn   axi_pwm_gen/s_axi_aresetn
 ad_connect sys_cpu_clk      axi_pwm_gen/s_axi_aclk
@@ -166,7 +167,6 @@ ad_connect adc_reset ad485x_adc_pack/reset
 ad_connect axi_ad485x/adc_valid ad485x_adc_pack/fifo_wr_en
 ad_connect ad485x_adc_pack/packed_fifo_wr ad485x_dma/fifo_wr
 ad_connect ad485x_adc_pack/fifo_wr_overflow axi_ad485x/adc_dovf
-ad_connect ad485x_adc_pack/packed_sync ad485x_dma/sync
 
 for {set i 0} {$i < $numb_of_ch} {incr i} {
   ad_connect axi_ad485x/adc_data_$i ad485x_adc_pack/fifo_wr_data_$i
@@ -176,7 +176,32 @@ for {set i 0} {$i < $numb_of_ch} {incr i} {
 ad_connect  sys_cpu_clk         system_cpu_clk
 
 ad_connect  sys_200m_clk        axi_ad485x/delay_clk
-ad_connect  axi_pwm_gen/pwm_0   axi_ad485x/cnvs
+
+# GPS sync — synchronize 1PPS and phase_locked into adc_clk domain
+create_bd_cell -type module -reference gps_sync gps_sync_inst
+ad_connect adc_clk          gps_sync_inst/adc_clk
+ad_connect gps_1pps         gps_sync_inst/gps_1pps
+ad_connect gps_phase_locked gps_sync_inst/gps_phase_locked
+
+# AND sys_cpu_resetn with GPS lock — hold data path in reset when unlocked
+ad_ip_instance ilvector_logic gps_reset_and
+ad_ip_parameter gps_reset_and CONFIG.C_SIZE 1
+ad_ip_parameter gps_reset_and CONFIG.C_OPERATION {and}
+ad_connect sys_cpu_resetn                  gps_reset_and/Op1
+ad_connect gps_sync_inst/phase_locked_sync gps_reset_and/Op2
+ad_connect gps_reset_and/Res               adc_rstgen/ext_reset_in
+
+# Gate CNV with GPS lock — stop conversions when unlocked
+ad_ip_instance ilvector_logic cnv_gate
+ad_ip_parameter cnv_gate CONFIG.C_SIZE 1
+ad_ip_parameter cnv_gate CONFIG.C_OPERATION {and}
+ad_connect axi_pwm_gen/pwm_0               cnv_gate/Op1
+ad_connect gps_sync_inst/phase_locked_sync cnv_gate/Op2
+ad_connect cnv_gate/Res                    axi_ad485x/cnvs
+ad_connect cnv_gate/Res                    cnv
+
+# DMA sync: start each burst on the GPS 1PPS rising edge (locked only)
+ad_connect gps_sync_inst/dma_sync ad485x_dma/sync
 
 # interrupts
 
