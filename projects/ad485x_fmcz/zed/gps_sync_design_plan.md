@@ -627,6 +627,145 @@ unset _pdir _pname _xdir _fh
 
 Files in `hdl/` that are needed as BD module references must be added here. `adi_project_files` in `system_project.tcl` is too late for this purpose (though it can be left in for documentation — Vivado ignores duplicate `add_files` calls).
 
+### L6.4 xgui scaffold content: minimal stub is insufficient in Vivado 2025.1
+
+The Phase 1 implementation used a single-line stub in `hdl/gps_sync_v1_0.tcl`:
+```tcl
+proc init_gui { IPINST } {}
+```
+
+In subsequent builds (or when Vivado's xgui validation tightens), `create_bd_cell -type module -reference` fails with:
+```
+ERROR: [Common 17-232]  (empty message)
+ERROR: [IP_Flow 19-883] Failed to create TCL scope '::ipgui_<project>_xilinx_com_module_ref_gps_sync_1_0_0' for IP GUI
+ERROR: [IP_Flow 19-3428] Failed to create Customization object gps_sync_inst
+```
+
+**Root cause:** Vivado requires `ipgui::add_param` and `ipgui::add_page` calls inside `init_gui`. The empty body `{}` fails the TCL scope instantiation step.
+
+**Fix:** Update `hdl/gps_sync_v1_0.tcl` to include the calls, wrapped in `catch` (see §L6.7 for why `catch` is required):
+```tcl
+# Definitional proc to organize widgets for parameters.
+proc init_gui { IPINST } {
+  catch {ipgui::add_param $IPINST -name "Component_Name"}
+  catch {ipgui::add_page  $IPINST -name "Page 0"}
+}
+```
+
+### L6.5 `file normalize` in `system_bd.tcl` resolves against Vivado's CWD, not `zed/`
+
+When Vivado sources `system_bd.tcl` it does **not** change its working directory to `zed/`. The CWD is the build output directory (e.g. `LVDSCMOSN1/`). Any `file normalize "relative/path"` call in `system_bd.tcl` resolves the relative path from `LVDSCMOSN1/`, not from `zed/`.
+
+**Error signature:** The scaffold copy silently fails (no Tcl error; `file copy` just doesn't find the source), leaving the xgui directory empty. On the next `create_bd_cell -type module -reference`, Vivado reports:
+```
+couldn't read file ".../LVDSCMOSN1/.../gps_sync/xgui/gps_sync_v1_0.tcl": no such file or directory
+```
+
+A secondary symptom: if `get_property DIRECTORY` also returns a relative path, the xgui directory itself is created at a doubly-nested location (e.g. `LVDSCMOSN1/LVDSCMOSN1/.../xgui/`).
+
+**Fix:** Use `[info script]` to obtain the absolute path of the currently-executing script, then construct all paths relative to that:
+```tcl
+# Correct — CWD-independent
+set _script_dir [file dirname [file normalize [info script]]]
+add_files -norecurse -fileset sources_1 \
+  [file join ${_script_dir} "hdl/gps_sync.v"]
+file copy -force [file join ${_script_dir} "hdl/gps_sync_v1_0.tcl"] ${_xdir}
+
+# Wrong — resolves against Vivado's CWD (LVDSCMOSN1/), not zed/
+add_files -norecurse -fileset sources_1 [file normalize "hdl/gps_sync.v"]
+file copy [file normalize "hdl/gps_sync_v1_0.tcl"] ${_xdir}
+```
+
+### L6.6 Use `file copy -force` for the xgui scaffold — never guard with `if {![file exists]}`
+
+The original `system_bd.tcl` used:
+```tcl
+if {![file exists "${_xdir}/gps_sync_v1_0.tcl"]} {
+  file copy ...
+}
+```
+
+This means on any incremental build (where the xgui file already exists from a prior run), the copy is **skipped**. If `hdl/gps_sync_v1_0.tcl` is updated (e.g., to add `catch` blocks), the in-build copy stays stale and the fix never reaches the build.
+
+**Fix:** Always force-copy unconditionally. `file mkdir` in Tcl is already idempotent — it succeeds silently if the directory exists:
+```tcl
+file mkdir ${_xdir}
+file copy -force [file join ${_script_dir} "hdl/gps_sync_v1_0.tcl"] ${_xdir}
+```
+
+### L6.7 `ipgui::add_param` throws an empty-string error for module-reference IPINST objects
+
+Even with the correct `init_gui` body (§L6.4), Vivado 2025.1 may still fail with:
+```
+ERROR: [Common 17-232]  (blank message)
+ERROR: [IP_Flow 19-883] Failed to create TCL scope '...'
+```
+
+**Root cause:** `[Common 17-232]` with a blank message means a Tcl `error` was raised inside the slave interpreter but with an empty string. For `create_bd_cell -type module -reference`, the IPINST object passed to `init_gui` is a module-reference object, not a packaged-IP object. `ipgui::add_param` and `ipgui::add_page` expect a packaged-IP IPINST and throw an empty-string error when given a module-reference IPINST.
+
+**Fix:** Wrap the calls in `catch {}` so the error is absorbed and does not propagate to the scope-creation machinery:
+```tcl
+proc init_gui { IPINST } {
+  catch {ipgui::add_param $IPINST -name "Component_Name"}
+  catch {ipgui::add_page  $IPINST -name "Page 0"}
+}
+```
+
+The proc body is non-empty (satisfying §L6.4), and the failed ipgui calls do not abort scope creation.
+
+---
+
+## L7. Vivado 2025.1 Rodin Slave Interpreter Pool Bug
+
+Adding IP instances to a block design increments Vivado's internal rodin slave interpreter counter. In Vivado 2025.1, when the total BD IP count crosses a specific threshold (~35 instances), the interpreter assigned to a subsequent IP fails to initialize, producing:
+
+```
+ERROR: [Common 17-233] Error initializing slave interpreter 'rodin:slave35'.
+'couldn't read file "C:/Xilinx/2025.1/Vivado\scripts\builtin.tcl": invalid argument'.
+ERROR: [IP_Flow 19-883] Failed to create TCL scope '::ipgui_..._axi_hp1_interconnect_0_0'
+ERROR: [IP_Flow 19-3428] Failed to create Customization object axi_hp1_interconnect
+```
+
+Note the mixed-slash path (`Vivado\scripts`) in the error message — this is a Vivado internal path-resolution bug triggered by the slave numbering reaching the threshold.
+
+**The affected IP is whichever one lands at the threshold slot** — in this project it was `axi_hp1_interconnect` when `xlslice_phase_locked` was added. The error appears unrelated to the IP itself.
+
+**Fix:** Minimize BD IP instance count. Do not add wrapper IPs inside the BD (e.g. `xlslice`, extra `util_vector_logic`) when the same function can be achieved by wiring a signal from `system_top.v` as a new BD port. Each avoided BD IP reduces the risk of hitting the threshold on future builds.
+
+**Diagnostic:** If the error is on a standard IP that has never caused problems before (like `axi_hp1_interconnect` or `proc_sys_reset`), count the total BD IP instances and compare against a previously-working build — a newly added IP is likely the cause, even if it appears earlier in the TCL.
+
+---
+
+## L8. Wire BD Signals from `system_top` — Do Not Extract Inside the BD
+
+When a signal that exists in `system_top.v` (e.g. `gpio_i[11]`, a bit of a bus) is needed inside the block design, there are two approaches:
+
+**Option A — BD-internal extraction (xlslice or similar):**
+```tcl
+ad_ip_instance xlslice xlslice_phase_locked
+ad_ip_parameter xlslice_phase_locked CONFIG.DIN_WIDTH 64
+ad_ip_parameter xlslice_phase_locked CONFIG.DIN_FROM 11
+ad_ip_parameter xlslice_phase_locked CONFIG.DIN_TO   11
+ad_connect gpio_i xlslice_phase_locked/Din
+```
+
+**Option B — New 1-bit BD port wired from `system_top.v`:**
+```tcl
+# In ad485x_fmcz_bd.tcl:
+create_bd_port -dir I gps_phase_locked
+
+# In system_top_*.v:
+.gps_phase_locked (gpio_i[11])
+```
+
+**Always prefer Option B.** Reasons:
+1. Each `ad_ip_instance` call adds a BD IP and increments the rodin slave pool (§L7).
+2. Option B is simpler: the bit extraction is a Verilog subscript, not an IP instance.
+3. Option B makes the signal visible in the `system_top` port list, improving readability and XDC traceability.
+4. `set_false_path -from [get_ports {gpio_bd[11]}]` in the XDC already covers the async path from the physical pin — no additional constraint is needed for the BD port.
+
+The only reason to use Option A is if the source bus (`gpio_i`) is not available at the `system_top` boundary and cannot be made available without significant restructuring.
+
 ---
 
 ## L5. Summary: External Signal Integration Workflow

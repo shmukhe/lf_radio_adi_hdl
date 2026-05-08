@@ -92,7 +92,7 @@ module system_top (
   output                  lvds_cmos_n,
 
   input                   gps_1pps,
-  input                   gps_phase_locked,
+  input                   gps_clk_100m_pin,
 
   input                   csd0, //spiad_sdo
   output  reg             csck, //spiad_sck
@@ -160,6 +160,39 @@ module system_top (
     .dio_i(iic_mux_sda_o_s),
     .dio_o(iic_mux_sda_i_s),
     .dio_p(iic_mux_sda));
+
+  wire gps_clk_100m_ibuf;
+  wire gps_clk_100m;
+
+  IBUF #(
+    .IOSTANDARD("LVCMOS33")
+  ) u_gps_clk_ibuf (
+    .I(gps_clk_100m_pin),
+    .O(gps_clk_100m_ibuf)
+  );
+
+  BUFR #(
+    .BUFR_DIVIDE("BYPASS"),
+    .SIM_DEVICE("7SERIES")
+  ) u_gps_clk_bufr (
+    .I(gps_clk_100m_ibuf),
+    .CE(1'b1),
+    .CLR(1'b0),
+    .O(gps_clk_100m)
+  );
+
+  wire adc_clk_out;
+  wire dma_sync;
+  wire phase_locked_sync;
+
+  gps_sync i_gps_sync (
+    .adc_clk          (adc_clk_out),
+    .gps_1pps         (gps_1pps),
+    .gps_phase_locked (gpio_i[11]),
+    .dma_sync         (dma_sync),
+    .phase_locked_sync(phase_locked_sync),
+    .adc_rst_req      ()
+  );
 
   system_wrapper i_system_wrapper (
     .ddr_addr (ddr_addr),
@@ -238,7 +271,10 @@ module system_top (
     .busy (busy),
     .cnv (cnv),
     .lvds_cmos_n (lvds_cmos_n),
-    .gps_1pps (gps_1pps),
-    .gps_phase_locked (gps_phase_locked));
+    .gps_clk_100m (gps_clk_100m),
+    .gps_phase_locked (gpio_i[11]),
+    .adc_clk_out (adc_clk_out),
+    .dma_sync (dma_sync),
+    .phase_locked_sync (phase_locked_sync));
 
 endmodule

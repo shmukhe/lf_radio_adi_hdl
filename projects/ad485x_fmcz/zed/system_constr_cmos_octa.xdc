@@ -26,11 +26,25 @@ set_property -dict {PACKAGE_PIN E21 IOSTANDARD LVCMOS25} [get_ports sdo[5]]     
 set_property -dict {PACKAGE_PIN K18 IOSTANDARD LVCMOS25} [get_ports sdo[6]]       ; ##  D12  FMC_LPC_LA05_N        # SD0-
 set_property -dict {PACKAGE_PIN D21 IOSTANDARD LVCMOS25} [get_ports sdo[7]]       ; ##  C27  FMC_LPC_LA27_N
 
-# GPS signals — bank 34, LVCMOS25; asynchronous to all FPGA clocks
-set_property -dict {PACKAGE_PIN M20 IOSTANDARD LVCMOS25} [get_ports gps_1pps]         ; ## LA03_P
-set_property -dict {PACKAGE_PIN M19 IOSTANDARD LVCMOS25} [get_ports gps_phase_locked] ; ## LA03_N
+# GPS 1PPS — PMOD JA1 (Y11), bank 13, LVCMOS33
+set_property -dict {PACKAGE_PIN Y11 IOSTANDARD LVCMOS33} [get_ports gps_1pps]
 set_false_path -from [get_ports gps_1pps]
-set_false_path -from [get_ports gps_phase_locked]
+
+# GPS clock input — JD1_N (W7), bank 13, LVCMOS33; single-ended CMOS input
+# BUFR instance u_gps_clk_bufr is in system_top; clock is defined on its output
+set_property -dict {PACKAGE_PIN W7 IOSTANDARD LVCMOS33} [get_ports gps_clk_100m_pin]
+set_false_path -from [get_ports gps_clk_100m_pin]
+# GPS Module Setup: 100 MHz GPS clock, 10 ns period
+# create_clock -period 10.0 -name gps_clk_100m [get_pins u_gps_clk_bufr/O]
+# Signal Gen Demo Setup: 50 MHz signal generator clock, 20 ns period
+create_clock -period 20.0 -name gps_clk_100m [get_pins u_gps_clk_bufr/O]
+
+# GPS clock → adc_clk CDC: cnv_gate/Res → axi_ad485x/cnvs
+set_false_path -from [get_clocks gps_clk_100m] \
+  -to [get_clocks -of_objects [get_pins i_system_wrapper/system_i/adc_clkgen/inst/i_mmcm_drp/i_mmcm/CLKOUT0]]
+
+# SW0 (gpio_bd[11], F22) → gpio_i[11] → gps_phase_locked BD port → gps_sync and cnv_gate: async DIP switch
+set_false_path -from [get_ports {gpio_bd[11]}]
 
 set_property CLOCK_DEDICATED_ROUTE FALSE [get_nets {scko_IBUF}]
 

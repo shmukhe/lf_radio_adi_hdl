@@ -52,8 +52,11 @@ create_bd_port -dir O lvds_cmos_n
 
 create_bd_port -dir O system_cpu_clk
 
-create_bd_port -dir I gps_1pps
+create_bd_port -dir I gps_clk_100m
 create_bd_port -dir I gps_phase_locked
+create_bd_port -dir O adc_clk_out
+create_bd_port -dir I phase_locked_sync
+create_bd_port -dir I dma_sync
 
 # adc clock generator
 
@@ -78,6 +81,8 @@ if {$LVDS_CMOS_N == "0"} {
   ad_connect adc_clk adc_clkgen/clk_0
   ad_connect adc_fast_clk adc_clkgen/clk_1
 }
+
+ad_connect adc_clk adc_clk_out
 
 # adc clock domain reset
 
@@ -106,10 +111,14 @@ ad_connect  adc_clk ad485x_dma/fifo_wr_clk
 
 ad_ip_instance axi_pwm_gen axi_pwm_gen
 ad_ip_parameter axi_pwm_gen CONFIG.N_PWMS 1
-ad_ip_parameter axi_pwm_gen CONFIG.PULSE_0_WIDTH 1
-ad_ip_parameter axi_pwm_gen CONFIG.PULSE_0_PERIOD 8
+# GPS Module Setup: 100 MHz clock; WIDTH=4 → 40 ns CNV pulse; PERIOD=200 → 500 kSPS
+# ad_ip_parameter axi_pwm_gen CONFIG.PULSE_0_WIDTH 4
+# ad_ip_parameter axi_pwm_gen CONFIG.PULSE_0_PERIOD 200
+# Signal Gen Demo Setup: 50 MHz clock; WIDTH=2 → 40 ns CNV pulse; PERIOD=50 → 1 MSPS
+ad_ip_parameter axi_pwm_gen CONFIG.PULSE_0_WIDTH 2
+ad_ip_parameter axi_pwm_gen CONFIG.PULSE_0_PERIOD 50
 
-ad_connect adc_clk          axi_pwm_gen/ext_clk
+ad_connect gps_clk_100m     axi_pwm_gen/ext_clk
 ad_connect sys_cpu_resetn   axi_pwm_gen/s_axi_aresetn
 ad_connect sys_cpu_clk      axi_pwm_gen/s_axi_aclk
 
@@ -177,31 +186,30 @@ ad_connect  sys_cpu_clk         system_cpu_clk
 
 ad_connect  sys_200m_clk        axi_ad485x/delay_clk
 
-# GPS sync — synchronize 1PPS and phase_locked into adc_clk domain
-create_bd_cell -type module -reference gps_sync gps_sync_inst
-ad_connect adc_clk          gps_sync_inst/adc_clk
-ad_connect gps_1pps         gps_sync_inst/gps_1pps
-ad_connect gps_phase_locked gps_sync_inst/gps_phase_locked
+# gps_sync is instantiated in system_top (not the BD) to avoid Vivado 2025.1
+# module-reference xgui scaffold failures on clean builds. adc_clk_out exports
+# the adc_clk to system_top to clock that instance; phase_locked_sync and
+# dma_sync are its outputs, brought back into the BD as input ports.
 
 # AND sys_cpu_resetn with GPS lock — hold data path in reset when unlocked
 ad_ip_instance ilvector_logic gps_reset_and
 ad_ip_parameter gps_reset_and CONFIG.C_SIZE 1
 ad_ip_parameter gps_reset_and CONFIG.C_OPERATION {and}
-ad_connect sys_cpu_resetn                  gps_reset_and/Op1
-ad_connect gps_sync_inst/phase_locked_sync gps_reset_and/Op2
-ad_connect gps_reset_and/Res               adc_rstgen/ext_reset_in
+ad_connect sys_cpu_resetn    gps_reset_and/Op1
+ad_connect phase_locked_sync gps_reset_and/Op2
+ad_connect gps_reset_and/Res adc_rstgen/ext_reset_in
 
 # Gate CNV with GPS lock — stop conversions when unlocked
 ad_ip_instance ilvector_logic cnv_gate
 ad_ip_parameter cnv_gate CONFIG.C_SIZE 1
 ad_ip_parameter cnv_gate CONFIG.C_OPERATION {and}
 ad_connect axi_pwm_gen/pwm_0               cnv_gate/Op1
-ad_connect gps_sync_inst/phase_locked_sync cnv_gate/Op2
+ad_connect gps_phase_locked                cnv_gate/Op2
 ad_connect cnv_gate/Res                    axi_ad485x/cnvs
 ad_connect cnv_gate/Res                    cnv
 
 # DMA sync: start each burst on the GPS 1PPS rising edge (locked only)
-ad_connect gps_sync_inst/dma_sync ad485x_dma/sync
+ad_connect dma_sync ad485x_dma/sync
 
 # interrupts
 
